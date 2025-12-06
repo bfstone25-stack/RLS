@@ -1,0 +1,48 @@
+name: rls-medical-ai
+channels:
+  - nvidia
+  - pytorch
+  - conda-forge
+  - defaults
+
+dependencies:
+  - python=3.10
+
+  # Core Python utilities
+  - pip
+  - pandas
+  - numpy
+  - requests
+  - python-dotenv
+
+  # Database drivers
+  - psycopg2        # PostgreSQL
+  - neo4j-python-driver
+
+  # Jupyter + Notebook debugging
+  - jupyterlab
+  - ipykernel
+
+  # -------- GPU PyTorch (CUDA 12.1) --------
+  - pytorch=2.2.1
+  - pytorch-cuda=12.1  # CUDA Toolkit runtime
+  - torchvision
+  - torchaudio
+
+  # ----------------------------------------
+
+  - pip:
+      # Vector DB
+      - pymilvus==2.4.0
+
+      # Embeddings + NLP
+      - transformers
+      - sentence-transformers
+
+      # Developer Tools
+      - black
+      - ruff
+      - pytest
+
+      # Utilities
+      - tqdm

@@ -1,0 +1,48 @@
+# ---------------------------
+# Core dependencies
+# ---------------------------
+pyspark==3.5.1
+neo4j==5.19.0
+openai==1.52.0
+chromadb==0.5.13
+
+# ---------------------------
+# Embeddings / NLP
+# ---------------------------
+sentence-transformers==2.6.1
+numpy==1.26.4
+scipy==1.12.0
+pandas==2.2.2
+tqdm==4.67.1
+
+# spaCy core (no model here — install model separately)
+spacy==3.7.4
+
+# ---------------------------
+# Networking / config / utilities
+# ---------------------------
+httpx==0.27.2
+requests==2.32.3
+python-dotenv==1.0.1
+typing_extensions==4.12.2
+tenacity==8.2.3
+requests
+
+
+# ---------------------------
+# Optional: API stack
+# ---------------------------
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+
+# ---------------------------
+# Serialization / performance
+# ---------------------------
+orjson==3.10.5
+
+# ---------------------------
+# Development (optional but stable)
+# ---------------------------
+black==24.10.0
+flake8==7.1.1
+pytest==8.3.3
