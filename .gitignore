@@ -1,6 +1,35 @@
 __pycache__/
 *.pyc
+*.pyo
 venv/
+.venv/
+.venv312/
 .DS_Store
+
+# RLS data volumes (large medical datasets — never commit)
 data/
 neo4j_data/
+chroma_data/
+
+# Secrets — NEVER commit
+.env
+
+# IDE / Claude Code session files
+.claude/
+.vscode/
+minio-data/
+
+# MLflow local artifacts
+mlruns/
+
+# Coverage
+.coverage
+coverage.xml
+htmlcov/
+
+# pytest cache
+.pytest_cache/
+
+# Build artifacts
+dist/
+*.egg-info/

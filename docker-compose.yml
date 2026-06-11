@@ -1,69 +1,195 @@
+version: "3.9"
+
+# RLS Full Production Stack
+#
+# Services:
+#   neo4j      — PrimeKG / BioGRID knowledge graph (Bolt protocol)
+#   chromadb   — Dense vector store for clinical evidence retrieval
+#   redis      — Inference cache for repeat medical queries
+#   api        — RLS FastAPI service (Retrieval-LLM-Symbolic pipeline)
+#   spark      — One-shot ETL job (PrimeKG + BioGRID → Neo4j)
+#   prometheus — Metrics scraping (rls_requests_total, rls_pipeline_duration, etc.)
+#   grafana    — Dashboards for RLS operational metrics
+#
+# Start full stack:  docker compose up
+# API only:          docker compose up neo4j chromadb redis api
+# ETL only:          docker compose up neo4j spark
+
 services:
+
+  # ---------------------------------------------------------------------------
+  # Neo4j — PrimeKG + BioGRID Knowledge Graph
+  # ---------------------------------------------------------------------------
   neo4j:
     image: neo4j:5.17
-    container_name: epc-neo4j
-    restart: always
-
-    # FIXED MAPPINGS (external → internal)
+    container_name: rls-neo4j
+    restart: unless-stopped
     ports:
-      - "7475:7474"   # Browser on host:7475
-      - "7688:7687"   # Bolt on host:7688
-
+      - "7475:7474"   # Browser UI  → http://localhost:7475
+      - "7688:7687"   # Bolt        → bolt://localhost:7688
     environment:
-      NEO4J_AUTH: "neo4j/rlsmedicalAI2025"
-
-      # Valid Neo4j 5 memory settings
+      NEO4J_AUTH: "neo4j/${NEO4J_PASSWORD}"
       NEO4J_server_memory_heap_initial__size: 1g
       NEO4J_server_memory_heap_max__size: 2g
       NEO4J_server_memory_pagecache_size: 1g
-
     volumes:
-      - ./neo4j_data:/data
-
+      - neo4j_data:/data
     healthcheck:
-      test: ["CMD-SHELL", "cypher-shell -a bolt://localhost:7687 -u neo4j -p rlsmedicalAI2025 'RETURN 1;'"]
+      test:
+        - CMD-SHELL
+        - >
+          cypher-shell -a bolt://localhost:7687
+          -u neo4j -p ${NEO4J_PASSWORD} 'RETURN 1;'
       interval: 15s
       timeout: 10s
       retries: 20
 
+  # ---------------------------------------------------------------------------
+  # ChromaDB — Dense Vector Store for Clinical Evidence
+  # ---------------------------------------------------------------------------
+  chromadb:
+    image: chromadb/chroma:0.5.13
+    container_name: rls-chromadb
+    restart: unless-stopped
+    ports:
+      - "8001:8000"   # ChromaDB HTTP → http://localhost:8001
+    volumes:
+      - chroma_data:/chroma/chroma
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/heartbeat"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
 
-  spark:
+  # ---------------------------------------------------------------------------
+  # Redis — Inference Cache (repeat medical queries)
+  # ---------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: rls-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command:
+      - redis-server
+      - --maxmemory 256mb
+      - --maxmemory-policy allkeys-lru
+      - --save 60 1000  # AOF-style persistence for cache durability
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ---------------------------------------------------------------------------
+  # RLS API — Retrieval-LLM-Symbolic FastAPI Service
+  # ---------------------------------------------------------------------------
+  api:
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.api
+    container_name: rls-api
+    restart: unless-stopped
+    ports:
+      - "8080:8080"   # REST API  → http://localhost:8080
+    env_file: .env
+    environment:
+      RLS_ENV: "${RLS_ENV:-LOCAL}"
+      NEO4J_URI: "bolt://neo4j:7687"
+      NEO4J_USER: "neo4j"
+      NEO4J_PASSWORD: "${NEO4J_PASSWORD}"
+      CHROMA_HOST: "chromadb"
+      CHROMA_PORT: "8000"
+      REDIS_URL: "redis://redis:6379/0"
+      MLFLOW_TRACKING_URI: "http://mlflow:5001"
     depends_on:
       neo4j:
         condition: service_healthy
+      chromadb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8080/healthz')"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
 
+  # ---------------------------------------------------------------------------
+  # Spark — One-shot ETL Job (PrimeKG + BioGRID → Neo4j)
+  # ---------------------------------------------------------------------------
+  spark:
+    build:
+      context: .
+      dockerfile: Dockerfile  # includes Java 21 + Spark
+    container_name: rls-spark-etl
+    env_file: .env
     environment:
-      RLS_ENV: "LOCAL"
-
-      # Neo4j (IMPORTANT: use container-internal port 7687)
+      RLS_ENV: "${RLS_ENV:-LOCAL}"
       NEO4J_URI: "bolt://neo4j:7687"
       NEO4J_USER: "neo4j"
-      NEO4J_PASSWORD: "rlsmedicalAI2025"
-
-      # Chroma
+      NEO4J_PASSWORD: "${NEO4J_PASSWORD}"
       CHROMA_HOST: "chromadb"
       CHROMA_PORT: "8000"
-
-      # LLM
-      LLM_BASE_URL: "http://host.docker.internal:8000/v1"
-      LLM_MODEL_NAME: "gpt-4o-mini"
-      LLM_API_KEY: "dummy-key"
-
-      # Spark
+      LLM_BASE_URL: "${LLM_BASE_URL}"
+      LLM_MODEL_NAME: "${LLM_MODEL_NAME}"
+      LLM_API_KEY: "${LLM_API_KEY:-dummy-key}"
       SPARK_MASTER: "local[*]"
-
-      # Data Paths
       RAW_DATA_PATH: "/data/raw"
       PROCESSED_DATA_PATH: "/data/processed"
-
+      MLFLOW_TRACKING_URI: "http://mlflow:5001"
     volumes:
       - .:/app
       - ./data:/data
+    depends_on:
+      neo4j:
+        condition: service_healthy
     command: ["python", "-u", "/app/app/etl_pipeline.py"]
+    profiles: ["etl"]  # Only runs with: docker compose --profile etl up spark
+
+  # ---------------------------------------------------------------------------
+  # Prometheus — Metrics Scraping
+  # ---------------------------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:v2.51.0
+    container_name: rls-prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"   # Prometheus UI → http://localhost:9090
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+    depends_on:
+      - api
+
+  # ---------------------------------------------------------------------------
+  # Grafana — RLS Operational Dashboards
+  # ---------------------------------------------------------------------------
+  grafana:
+    image: grafana/grafana:10.4.0
+    container_name: rls-grafana
+    restart: unless-stopped
+    ports:
+      - "3000:3000"   # Grafana UI → http://localhost:3000
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_PASSWORD:-admin}"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+
 
 volumes:
   neo4j_data:
-  neo4j_import:
+  chroma_data:
+  redis_data:
+  prometheus_data:
+  grafana_data:

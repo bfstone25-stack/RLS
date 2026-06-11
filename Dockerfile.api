@@ -1,0 +1,45 @@
+# RLS API Dockerfile — slim image for the FastAPI service only.
+#
+# This image does NOT include Java or Spark (those live in the ETL Dockerfile).
+# The API container runs: Retrieval (ChromaDB + Neo4j calls) + LLM + Symbolic verification.
+#
+# Multi-stage build:
+#   builder — install Python deps into /install (no cache in final image)
+#   runtime — copy only site-packages + app code, run as non-root user "rls"
+
+FROM python:3.10-slim AS builder
+
+WORKDIR /build
+COPY requirements.txt .
+RUN pip install --no-cache-dir --upgrade pip \
+ && pip install --no-cache-dir --target=/install -r requirements.txt
+
+# Download spaCy model into the install dir for NER in PII scrubber + Vg verifier
+RUN pip install --no-cache-dir spacy \
+ && python -m spacy download en_core_web_sm --target /install
+
+
+FROM python:3.10-slim AS runtime
+
+# Non-root user for security
+RUN groupadd -r rls && useradd -r -g rls -u 1000 rls
+
+WORKDIR /app
+
+# Copy installed packages from builder
+COPY --from=builder /install /usr/local/lib/python3.10/site-packages
+
+# Copy application code
+COPY app/ ./app/
+
+RUN chown -R rls:rls /app
+
+USER rls
+
+# Prometheus + FastAPI
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8080/healthz')" || exit 1
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080", "--workers", "2"]

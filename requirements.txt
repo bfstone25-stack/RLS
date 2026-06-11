@@ -1,48 +1,62 @@
-# ---------------------------
-# Core dependencies
-# ---------------------------
+# RLS Production Dependencies
+# Retrieval-LLM-Symbolic Medical QA System
+
+# ---- ETL (PrimeKG + BioGRID Spark processing) ----
 pyspark==3.5.1
+
+# ---- Knowledge Graph (Neo4j) ----
 neo4j==5.19.0
+
+# ---- LLM Client (OpenAI-compatible: vLLM, OpenAI, Llama) ----
 openai==1.52.0
+
+# ---- Vector Store (ChromaDB) ----
 chromadb==0.5.13
 
-# ---------------------------
-# Embeddings / NLP
-# ---------------------------
+# ---- Embeddings (PrimeKG/BioGRID entity search) ----
 sentence-transformers==2.6.1
 numpy==1.26.4
 scipy==1.12.0
 pandas==2.2.2
 tqdm==4.67.1
 
-# spaCy core (no model here — install model separately)
+# ---- NLP / PII scrubbing + Vg graph verifier entity extraction ----
 spacy==3.7.4
 
-# ---------------------------
-# Networking / config / utilities
-# ---------------------------
-httpx==0.27.2
-requests==2.32.3
-python-dotenv==1.0.1
-typing_extensions==4.12.2
-tenacity==8.2.3
-requests
-
-
-# ---------------------------
-# Optional: API stack
-# ---------------------------
+# ---- Core API ----
 fastapi==0.115.0
 uvicorn[standard]==0.30.6
+pydantic==2.8.2
 
-# ---------------------------
-# Serialization / performance
-# ---------------------------
+# ---- Security: Rate limiting ----
+slowapi==0.1.9
+
+# ---- Resilience: Circuit breaker ----
+pybreaker==1.0.1
+
+# ---- Inference Cache ----
+redis==5.0.4
+
+# ---- Observability: Prometheus metrics ----
+prometheus-client==0.20.0
+
+# ---- Observability: Distributed tracing (OTEL → Jaeger) ----
+opentelemetry-sdk==1.24.0
+opentelemetry-exporter-otlp-proto-grpc==1.24.0
+opentelemetry-instrumentation-fastapi==0.45b0
+
+# ---- Structured JSON logging ----
+python-json-logger==2.0.7
+
+# ---- ETL + Experiment tracking ----
+mlflow==2.12.1
+
+# ---- Retry logic (LLM calls) ----
+tenacity==8.2.3
+
+# ---- Utilities ----
+requests==2.32.3
+httpx==0.27.2
+python-dotenv==1.0.1
+typing_extensions==4.12.2
 orjson==3.10.5
-
-# ---------------------------
-# Development (optional but stable)
-# ---------------------------
-black==24.10.0
-flake8==7.1.1
-pytest==8.3.3

@@ -13,16 +13,27 @@ class DatabaseConnector:
     - Sentence-Transformers for embeddings
     """
     def __init__(self) -> None:
-        # Neo4j: verify connectivity on init (fail fast)
+        import logging
+        _log = logging.getLogger(__name__)
+
+        # Neo4j: lazy connectivity check — server starts in degraded mode if Neo4j is down
         self.driver = GraphDatabase.driver(
             Config.NEO4J_URI,
             auth=basic_auth(Config.NEO4J_USER, Config.NEO4J_PASSWORD),
         )
-        self.driver.verify_connectivity()
+        try:
+            self.driver.verify_connectivity()
+        except Exception as exc:
+            _log.warning("Neo4j unavailable at startup (%s) — running degraded", exc)
 
-        # Chroma: HTTP client; creating/reading a collection validates reachability
-        self.chroma = chromadb.HttpClient(host=Config.CHROMA_HOST, port=Config.CHROMA_PORT)
-        self.collection = self.chroma.get_or_create_collection("rls_documents")
+        # Chroma: HTTP client with graceful fallback if server is down
+        self.chroma = None
+        self.collection = None
+        try:
+            self.chroma = chromadb.HttpClient(host=Config.CHROMA_HOST, port=Config.CHROMA_PORT)
+            self.collection = self.chroma.get_or_create_collection("rls_documents")
+        except Exception as exc:
+            _log.warning("ChromaDB unavailable at startup (%s) — vector search disabled", exc)
 
         # Local embedder for indexing & queries
         self.embedder = SentenceTransformer("all-MiniLM-L6-v2")
@@ -72,6 +83,8 @@ class DatabaseConnector:
         self.collection.add(ids=ids, documents=documents, embeddings=embeds)
 
     def search_vectors(self, query: str, top_k: int = 3) -> List[str]:
+        if self.collection is None:
+            return []
         q = self.embedder.encode([query]).tolist()
         res = self.collection.query(query_embeddings=q, n_results=top_k)
         if not res or "documents" not in res or not res["documents"]:

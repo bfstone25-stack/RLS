@@ -1,0 +1,26 @@
+# docker-compose.override.yml — Local development overrides.
+#
+# Applied automatically when running: docker compose up
+# Hot-reload, DEBUG mode, relaxed rate limits for fast iteration.
+
+version: "3.9"
+
+services:
+  api:
+    volumes:
+      - .:/app   # mount source for hot-reload
+    command:
+      - uvicorn
+      - app.main:app
+      - --host
+      - "0.0.0.0"
+      - --port
+      - "8080"
+      - --reload
+      - --log-level
+      - debug
+    environment:
+      DEBUG: "true"
+      RATE_LIMIT_PER_MINUTE: "9999"
+      API_KEYS: ""   # no auth required locally
+      PII_SCRUB_ENABLED: "false"  # easier debugging locally
