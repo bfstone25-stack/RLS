@@ -53,7 +53,7 @@ with mlflow.start_run(run_name='rls-lora-smoke' if SMOKE else 'rls-lora-full') a
                        'innovations': 'dual_rag,evokg,symbolic_verify,patch_loop'})
     cfg = SFTConfig(
         output_dir=OUTPUT_DIR, num_train_epochs=1,
-        max_steps=6 if SMOKE else -1,
+        max_steps=6 if SMOKE else 150,
         per_device_train_batch_size=1, gradient_accumulation_steps=16,
         learning_rate=2e-4, max_grad_norm=1.0, optim="adamw_torch", bf16=False, fp16=False,
         logging_steps=10, save_strategy='epoch', report_to='none',
