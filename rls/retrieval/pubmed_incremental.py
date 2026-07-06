@@ -50,6 +50,11 @@ def index_batch(db: str, shards_dir: str, batch: int) -> dict:
     c = _connect(db)
     shard, offset, total = c.execute("SELECT shard, offset, total FROM _cursor").fetchone()
     shards = sorted(glob.glob(os.path.join(os.path.expanduser(shards_dir), "*.xml.gz")))
+    if not shards:
+        # Fail loud: an empty dir usually means a broken mount, NOT a finished corpus.
+        # Silently returning would let the cursor/index look "done" and skip the real data.
+        raise SystemExit(f"[pubmed-inc] FATAL: no *.xml.gz in {shards_dir} "
+                         f"(broken mount?). Refusing to advance cursor.")
     if shard >= len(shards):
         print(f"[pubmed-inc] all {len(shards)} shards consumed; index total={total}", flush=True)
         return {"added": 0, "total": total, "done": True}
